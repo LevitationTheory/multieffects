@@ -1,0 +1,55 @@
+name: Build MultiFX
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MultiFX-windows-x64
+          path: build/out/Release/MultiFX.dll
+
+  macos:
+    # Builds a universal bundle (Intel x86_64 + Apple Silicon arm64).
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release
+      - name: Check architectures
+        run: lipo -info build/out/MultiFX.bundle/Contents/MacOS/MultiFX
+      - name: Zip bundle
+        run: cd build/out && zip -r -y MultiFX-macos.zip MultiFX.bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MultiFX-macos-universal
+          path: build/out/MultiFX-macos.zip
+
+  shader-test:
+    # Compiles all 25 effects with a real GLSL compiler and renders them over a synthetic scene.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install playwright@1.49.1 --no-save
+      - run: npx playwright install --with-deps chromium
+      - run: node tools/shader_test.js test_output
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shader-contact-sheets
+          path: test_output/*.png
